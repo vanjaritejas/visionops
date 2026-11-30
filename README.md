@@ -121,7 +121,7 @@ The selection code, MLflow tracking and evaluation are ready for a fair test: fi
 git clone https://github.com/vanjaritejas/visionops.git && cd visionops
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-api.txt
-python app.py                     # web demo on http://127.0.0.1:7860
+streamlit run streamlit_app.py    # web demo on http://localhost:8501
 ```
 
 The trained risk and drift models are in `models/`. YOLO11n weights download automatically on first run.
@@ -156,12 +156,7 @@ curl -F "file=@app/samples/bus.jpg" localhost:8000/predict
 
 ## Deploy the web app
 
-The Gradio app runs on the free CPU tier of **Hugging Face Spaces**:
-
-```bash
-pip install -U huggingface_hub && hf auth login
-bash scripts/deploy_hf_space.sh <your-username>/visionops
-```
+The Streamlit app runs free on **Streamlit Community Cloud**: at [share.streamlit.io](https://share.streamlit.io), create an app from this repo with main file `streamlit_app.py` and Python 3.11. `requirements.txt` installs CPU-only PyTorch, and `packages.txt` adds the system library OpenCV needs.
 
 The API container runs anywhere Docker does (Google Cloud Run, Render, Fly.io, AWS App Runner).
 
@@ -175,7 +170,7 @@ visionops/            the package
   risk.py             signals -> failure probability; threshold calibration
   pipeline.py         per-frame pipeline with temporal smoothing and hysteresis
   metrics.py          IoU matching, recall, failure label
-app.py                Gradio web app (image, video, results)
+streamlit_app.py      Streamlit web app (image, video, results)
 api/main.py           FastAPI + Prometheus metrics
 scripts/              benchmark, evaluation, active learning, ONNX export, figures, deploy
 ops/                  Prometheus config, Grafana dashboard, GitHub Actions CI template (ci.yml.example)
