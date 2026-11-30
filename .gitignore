@@ -1,0 +1,21 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+.claude/
+
+# data and large artifacts (rebuild with the scripts)
+data/
+weights/
+mlruns/
+mlartifacts/
+runs/
+reports/frames.pkl
+reports/_val_yaml/
+reports/active_learning/runs/
+*.cache
+build/
+.gradio/
+reports/active_learning/*.yaml

@@ -1,0 +1,42 @@
+# GitHub Actions workflow. To enable: mkdir -p .github/workflows && cp ops/ci.yml.example .github/workflows/ci.yml
+# (pushing it needs a token with the "workflow" scope: gh auth refresh -h github.com -s workflow)
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1
+          pip install -r requirements-api.txt pytest httpx ruff
+      - name: Lint
+        run: ruff check visionops api scripts tests app.py
+      - name: Download detector weights
+        run: mkdir -p weights && python -c "from ultralytics import YOLO; YOLO('weights/yolo11n.pt')"
+      - name: Test
+        run: pytest -q
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build API image
+        run: docker build -t visionops-api .
+      - name: Smoke test
+        run: |
+          docker run -d -p 8000:8000 --name api visionops-api
+          for i in $(seq 1 30); do curl -sf localhost:8000/healthz && break; sleep 2; done
+          curl -sf -F "file=@app/samples/bus.jpg" localhost:8000/predict | python -m json.tool | head -20

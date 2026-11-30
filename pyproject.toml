@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "visionops"
+version = "0.1.0"
+description = "A perception system that knows when it's failing: object detection + camera health + failure monitor + active learning."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "AGPL-3.0-only" }
+dependencies = [
+  "numpy>=1.24", "opencv-python-headless>=4.8", "scikit-learn==1.9.1", "scipy>=1.10", "joblib>=1.3",
+  "PyYAML>=6.0", "ultralytics>=8.3", "torch>=2.1",
+  "camera-health-monitor @ git+https://github.com/vanjaritejas/camera-health-monitor.git",
+]
+
+[project.optional-dependencies]
+app = ["gradio>=5", "pandas>=2.0"]
+api = ["fastapi>=0.110", "uvicorn[standard]>=0.29", "python-multipart>=0.0.9", "prometheus-client>=0.20"]
+mlops = ["mlflow>=2.10", "onnx>=1.15", "onnxruntime>=1.16", "onnxslim", "matplotlib>=3.7"]
+dev = ["pytest>=7", "httpx>=0.27", "ruff>=0.5"]
+
+[tool.setuptools]
+packages = ["visionops"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["B008", "B905"]  # FastAPI File(...) default; zip() lengths are equal by construction
