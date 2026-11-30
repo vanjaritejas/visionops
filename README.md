@@ -2,6 +2,12 @@
 
 **An object detector that knows when it's failing, says why, and learns from its mistakes.**
 
+<p>
+  <a href="https://visionops.streamlit.app"><img alt="Open the live web app" src="https://static.streamlit.io/badges/streamlit_badge_black_white.svg" height="32"></a>
+</p>
+
+**👉 Try it now: [visionops.streamlit.app](https://visionops.streamlit.app)**. Nothing to install: pick a sample or upload a photo, add fog, rain or blur with a slider, and watch the failure risk rise.
+
 [![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)](https://www.python.org/)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?logo=pytorch&logoColor=white)
 ![YOLO11](https://img.shields.io/badge/Ultralytics-YOLO11-111F68)
@@ -156,7 +162,7 @@ curl -F "file=@app/samples/bus.jpg" localhost:8000/predict
 
 ## Deploy the web app
 
-The Streamlit app runs free on **Streamlit Community Cloud**: at [share.streamlit.io](https://share.streamlit.io), create an app from this repo with main file `streamlit_app.py` and Python 3.11. `requirements.txt` installs CPU-only PyTorch, and `packages.txt` adds the system library OpenCV needs.
+The Streamlit app runs free on **Streamlit Community Cloud** ([live here](https://visionops.streamlit.app)): at [share.streamlit.io](https://share.streamlit.io), create an app from this repo with main file `streamlit_app.py` and Python 3.11. `requirements.txt` installs CPU-only PyTorch, and `packages.txt` adds the system library OpenCV needs.
 
 The API container runs anywhere Docker does (Google Cloud Run, Render, Fly.io, AWS App Runner).
 
