@@ -17,5 +17,4 @@ reports/_val_yaml/
 reports/active_learning/runs/
 *.cache
 build/
-.gradio/
 reports/active_learning/*.yaml
