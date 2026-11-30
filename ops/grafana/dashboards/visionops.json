@@ -1,0 +1,30 @@
+{
+  "title": "VisionOps",
+  "uid": "visionops",
+  "schemaVersion": 39,
+  "refresh": "5s",
+  "time": {"from": "now-15m", "to": "now"},
+  "panels": [
+    {"type": "timeseries", "title": "Failure risk", "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
+     "datasource": {"type": "prometheus", "uid": "prometheus"},
+     "fieldConfig": {"defaults": {"min": 0, "max": 1,
+       "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "orange", "value": 0.4}, {"color": "red", "value": 0.7}]}}},
+     "targets": [{"expr": "visionops_failure_risk", "legendFormat": "risk"}]},
+    {"type": "timeseries", "title": "Camera health (0-100)", "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
+     "datasource": {"type": "prometheus", "uid": "prometheus"},
+     "fieldConfig": {"defaults": {"min": 0, "max": 100}},
+     "targets": [{"expr": "visionops_camera_health", "legendFormat": "health"}]},
+    {"type": "timeseries", "title": "Scene drift (1 = normal)", "gridPos": {"x": 0, "y": 8, "w": 8, "h": 8},
+     "datasource": {"type": "prometheus", "uid": "prometheus"},
+     "targets": [{"expr": "visionops_scene_drift", "legendFormat": "drift"}]},
+    {"type": "timeseries", "title": "Objects per frame", "gridPos": {"x": 8, "y": 8, "w": 8, "h": 8},
+     "datasource": {"type": "prometheus", "uid": "prometheus"},
+     "targets": [{"expr": "visionops_objects", "legendFormat": "objects"}]},
+    {"type": "timeseries", "title": "p90 latency (s)", "gridPos": {"x": 16, "y": 8, "w": 8, "h": 8},
+     "datasource": {"type": "prometheus", "uid": "prometheus"},
+     "targets": [{"expr": "histogram_quantile(0.9, rate(visionops_request_seconds_bucket[1m]))", "legendFormat": "p90"}]},
+    {"type": "piechart", "title": "Frames by status", "gridPos": {"x": 0, "y": 16, "w": 8, "h": 8},
+     "datasource": {"type": "prometheus", "uid": "prometheus"},
+     "targets": [{"expr": "sum by (status) (visionops_frames_total)", "legendFormat": "{{status}}"}]}
+  ]
+}

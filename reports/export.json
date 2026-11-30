@@ -1,0 +1,6 @@
+{
+  "pytorch_cpu_ms": 31.105271000342327,
+  "onnxruntime_cpu_ms": 22.382666999874345,
+  "onnx_file": "weights/yolo11n.onnx",
+  "onnx_mb": 10.7
+}
