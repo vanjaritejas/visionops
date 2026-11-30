@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import tempfile
 
 import cv2
@@ -24,11 +25,30 @@ st.set_page_config(page_title="VisionOps", page_icon="📷", layout="wide")
 SAMPLES = sorted((config.ROOT / "app" / "samples").glob("*.jpg"), key=lambda p: "000000000257" not in p.name)
 WEATHER = ["fog", "rain", "blur", "soiling", "low_light", "glare", "none"]
 STATUS_ICON = {"OK": "🟢", "WARNING": "🟠", "FAILURE LIKELY": "🔴"}
-MAX_VIDEO_FRAMES = 150
+MAX_VIDEO_SECONDS = 10    # longer clips are cut
+VIDEO_SAMPLES = 50        # frames analysed, spread evenly over the clip
+VIDEO_WIDTH = 640         # the size the risk model was trained on
+
+
+def usable_cpus() -> int:
+    """CPUs this container may really use. Cloud containers often report the host's
+    core count; PyTorch then starts dozens of threads that fight over 1-2 CPUs."""
+    try:
+        quota, period = open("/sys/fs/cgroup/cpu.max").read().split()[:2]
+        if quota != "max":
+            return max(1, int(int(quota) / int(period)))
+    except (OSError, ValueError):
+        pass
+    return max(1, min(os.cpu_count() or 1, 8))
 
 
 @st.cache_resource(show_spinner="Loading YOLO11n and the failure monitor…")
 def system() -> VisionOps:
+    import torch
+
+    n = usable_cpus()
+    torch.set_num_threads(n)
+    cv2.setNumThreads(n)
     return VisionOps()
 
 
@@ -42,6 +62,37 @@ def fit(bgr, max_side=1280):
         return bgr
     s = max_side / max(h, w)
     return cv2.resize(bgr, (int(w * s), int(h * s)), interpolation=cv2.INTER_AREA)
+
+
+def analyse_video(vo, path, weather, severity, ramp, on_progress=lambda k, m: None):
+    """Analyse VIDEO_SAMPLES frames spread over the first MAX_VIDEO_SECONDS of a clip."""
+    cap = cv2.VideoCapture(path)
+    fps = cap.get(cv2.CAP_PROP_FPS) or 25
+    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or int(fps * MAX_VIDEO_SECONDS)
+    n = min(total, int(fps * MAX_VIDEO_SECONDS))
+    picks = set(np.linspace(0, n - 1, min(VIDEO_SAMPLES, n)).round().astype(int).tolist()) if n else set()
+    vo.reset()
+    rows, gif = [], []
+    for i in range(n):
+        if i not in picks:
+            if not cap.grab():  # skip without decoding: cheap
+                break
+            continue
+        ok, frame = cap.read()
+        if not ok:
+            break
+        frame = fit(frame, VIDEO_WIDTH)
+        if weather != "none":
+            sev = float(severity) * (i / max(n - 1, 1) if ramp else 1.0)
+            frame = apply_degradation(frame, weather, sev, seed=3, t=i)
+        res = vo.process(frame, video=True)
+        rows.append({"time (s)": i / fps, "failure risk": res.risk_smooth, "status": res.status,
+                     "objects": int(res.detections.kept.sum())})
+        small = cv2.resize(draw(frame, res), (480, int(frame.shape[0] * 480 / frame.shape[1])))
+        gif.append(Image.fromarray(rgb(small)))
+        on_progress(len(rows), len(picks))
+    cap.release()
+    return rows, gif
 
 
 st.title("📷 VisionOps")
@@ -100,8 +151,9 @@ with tab_img:
 
 # ------------------------------------------------------------------ video
 with tab_vid:
-    st.markdown(f"Upload a short clip (the first {MAX_VIDEO_FRAMES} frames are used). "
-                "Optionally add a problem that builds up over the clip, and watch the risk rise.")
+    st.markdown(f"Upload a short clip (up to {MAX_VIDEO_SECONDS} s is used; {VIDEO_SAMPLES} frames spread across "
+                "it are analysed, so it takes well under a minute on the free server). Optionally add a problem "
+                "that builds up over the clip, and watch the risk rise.")
     vc1, vc2, vc3 = st.columns([2, 1, 1])
     vid = vc1.file_uploader("Video", type=["mp4", "mov", "avi", "mkv"])
     vweather = vc2.selectbox("Add problem", WEATHER, index=0, key="vw")
@@ -111,39 +163,18 @@ with tab_vid:
         with tempfile.NamedTemporaryFile(suffix=".mp4") as tmp:
             tmp.write(vid.read())
             tmp.flush()
-            cap = cv2.VideoCapture(tmp.name)
-            fps = cap.get(cv2.CAP_PROP_FPS) or 25
-            n = min(int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or MAX_VIDEO_FRAMES, MAX_VIDEO_FRAMES)
-            vo = system()
-            vo.reset()
             bar = st.progress(0.0, "Processing…")
-            rows, gif = [], []
-            for i in range(n):
-                ok, frame = cap.read()
-                if not ok:
-                    break
-                frame = fit(frame, 960)
-                if vweather != "none":
-                    sev = float(vsev) * (i / max(n - 1, 1) if ramp else 1.0)
-                    frame = apply_degradation(frame, vweather, sev, seed=3, t=i)
-                res = vo.process(frame, video=True)
-                rows.append({"time (s)": i / fps, "failure risk": res.risk_smooth, "status": res.status,
-                             "objects": int(res.detections.kept.sum())})
-                if i % 2 == 0:
-                    small = cv2.resize(draw(frame, res), (480, int(frame.shape[0] * 480 / frame.shape[1])))
-                    gif.append(Image.fromarray(rgb(small)))
-                bar.progress((i + 1) / n, f"Frame {i + 1}/{n}")
-            cap.release()
+            rows, gif = analyse_video(system(), tmp.name, vweather, vsev, ramp,
+                                      lambda k, m: bar.progress(k / m, f"Frame {k}/{m}"))
         bar.empty()
         if not rows:
             st.error("Could not read that video.")
         else:
             df = pd.DataFrame(rows)
             buf = io.BytesIO()
-            gif[0].save(buf, format="GIF", save_all=True, append_images=gif[1:],
-                        duration=int(2000 / fps), loop=0)
+            gif[0].save(buf, format="GIF", save_all=True, append_images=gif[1:], duration=150, loop=0)
             g1, g2 = st.columns(2)
-            g1.image(buf.getvalue(), caption="Annotated (every 2nd frame)", width="stretch")
+            g1.image(buf.getvalue(), caption=f"Annotated ({len(gif)} analysed frames)", width="stretch")
             g2.line_chart(df, x="time (s)", y="failure risk")
             g2.line_chart(df, x="time (s)", y="objects")
             first = df.index[df.status != "OK"]
