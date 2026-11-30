@@ -64,6 +64,25 @@ def fit(bgr, max_side=1280):
     return cv2.resize(bgr, (int(w * s), int(h * s)), interpolation=cv2.INTER_AREA)
 
 
+@st.cache_data(max_entries=64, show_spinner="Running the detector and the failure monitor…")
+def analyse_image(img: np.ndarray, weather: str, severity: float) -> dict:
+    """Clean vs degraded analysis. Cached: the same image and settings never run twice,
+    which keeps CPU use low on the shared free server."""
+    vo = system()
+    vo.reset()
+    clean = vo.process(img)
+    bad_img = img if weather == "none" else apply_degradation(img, weather, severity, seed=7)
+    vo.reset()
+    bad = vo.process(bad_img)
+    return {
+        "clean_vis": rgb(draw(img, clean)), "bad_vis": rgb(draw(bad_img, bad)),
+        "n0": int(clean.detections.kept.sum()), "n1": int(bad.detections.kept.sum()),
+        "status": bad.status, "risk": bad.risk, "risk0": clean.risk, "health": bad.health.health,
+        "cause": bad.health.cause, "drift": bad.drift,
+        "signals": {k: round(v, 3) for k, v in bad.signals.items()},
+    }
+
+
 def analyse_video(vo, path, weather, severity, ramp, on_progress=lambda k, m: None):
     """Analyse VIDEO_SAMPLES frames spread over the first MAX_VIDEO_SECONDS of a clip."""
     cap = cv2.VideoCapture(path)
@@ -123,31 +142,25 @@ with tab_img:
         img = cv2.imread(str(sample))
     img = fit(img)
 
-    vo = system()
-    vo.reset()
-    clean = vo.process(img)
-    bad_img = img if weather == "none" else apply_degradation(img, weather, float(severity), seed=7)
-    vo.reset()
-    bad = vo.process(bad_img)
+    a = analyse_image(img, weather, float(severity))
 
     left, right = st.columns(2)
-    left.image(rgb(draw(img, clean)), caption="Original", width="stretch")
-    right.image(rgb(draw(bad_img, bad)), caption=f"With {weather.replace('_', ' ')}"
+    left.image(a["clean_vis"], caption="Original", width="stretch")
+    right.image(a["bad_vis"], caption=f"With {weather.replace('_', ' ')}"
                 if weather != "none" else "No problem added", width="stretch")
 
-    n0, n1 = int(clean.detections.kept.sum()), int(bad.detections.kept.sum())
-    st.subheader(f"{STATUS_ICON[bad.status]} Detector status: {bad.status}")
+    n0, n1 = a["n0"], a["n1"]
+    st.subheader(f"{STATUS_ICON[a['status']]} Detector status: {a['status']}")
     m = st.columns(4)
-    m[0].metric("Detector failure risk", f"{bad.risk:.0%}", f"{(bad.risk - clean.risk) * 100:+.0f} pts",
+    m[0].metric("Detector failure risk", f"{a['risk']:.0%}", f"{(a['risk'] - a['risk0']) * 100:+.0f} pts",
                 delta_color="inverse")
-    m[1].metric("Camera health", f"{bad.health.health:.0f}/100", bad.health.cause.replace("_", " "),
-                delta_color="off")
+    m[1].metric("Camera health", f"{a['health']:.0f}/100", a["cause"].replace("_", " "), delta_color="off")
     m[2].metric("Objects found", n1, n1 - n0)
-    m[3].metric("Scene drift", f"{bad.drift:.2f}×", "1 = normal", delta_color="off")
+    m[3].metric("Scene drift", f"{a['drift']:.2f}×", "1 = normal", delta_color="off")
     if n0 and n1 < n0:
         st.caption(f"The detector lost {(n0 - n1) / n0:.0%} of the objects it found on the original image.")
     with st.expander("Signals the risk model uses"):
-        st.json({k: round(v, 3) for k, v in bad.signals.items()})
+        st.json(a["signals"])
 
 # ------------------------------------------------------------------ video
 with tab_vid:
